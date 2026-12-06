@@ -3,7 +3,7 @@
 
 use std::process::{ExitCode, Stdio};
 
-use herdr_zh_bridge::{Options, ui};
+use herdr_zh_bridge::{APP_NAME, Options, ui};
 
 const USAGE: &str = "用法: herdr-zh-bridge [--target <终端地址>] [--detach] [--preview] [--smoke-test] [--version]";
 
@@ -66,7 +66,7 @@ fn main() -> ExitCode {
         return match detach(&options) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("无法启动中文桥：{error}");
+                eprintln!("无法启动 {APP_NAME}：{error}");
                 ExitCode::FAILURE
             }
         };

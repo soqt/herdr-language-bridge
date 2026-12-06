@@ -24,9 +24,23 @@ regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 tempfile = "3"
 
+# The Dock icon (ui::set_dock_icon); GPUI already builds these.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData"] }
+
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["font-kit", "runtime_shaders", "test-support"] }
+
+# examples/app_icon.rs renders assets/brand; GPUI already builds this version.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+resvg = { version = "0.46", default-features = false }
+
+# build.rs embeds the Windows icon (this cfg is the build host's).
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
 
 [profile.release]
 lto = "thin"

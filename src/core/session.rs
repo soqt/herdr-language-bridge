@@ -12,6 +12,7 @@ use super::error::{BridgeError, Result};
 use super::herdr::{Identity, Terminals, identity, own_terminal, status, turn};
 use super::text::is_blank;
 use super::translator::{Language, Translate};
+use crate::APP_NAME;
 
 /// Log lines the UI recognises as a finished translation.
 pub const CHINESE_PREFIX: &str = "中文译文：\n";
@@ -129,7 +130,7 @@ impl Session {
     pub fn start(&mut self, target: &str, chinese: &str, label: usize, emit: Emit) -> Result<()> {
         if self.own_terminal.as_deref() == Some(target) {
             return Err(BridgeError::new(format!(
-                "目标 {target} 是中文桥自己所在的终端。请在 ⋯ 菜单中“选择终端”换成运行 agent 的终端。"
+                "目标 {target} 是 {APP_NAME} 自己所在的终端。请在 ⋯ 菜单中“选择终端”换成运行 agent 的终端。"
             )));
         }
         let first = self.core.get(target)?;
@@ -332,6 +333,9 @@ pub(crate) mod tests {
             };
             world.extract = extract;
             result
+        }
+        fn list_models(&self) -> Result<Vec<Value>> {
+            Ok(Vec::new())
         }
     }
 

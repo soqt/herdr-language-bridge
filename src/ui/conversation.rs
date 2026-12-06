@@ -4,7 +4,6 @@
 
 use std::borrow::Cow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement, IntoElement,
@@ -24,11 +23,11 @@ use gpui_component::{
 use serde_json::Value;
 
 use super::layout::TabId;
-use super::models::ModelChoices;
+use super::models::{ModelChoices, catalog_note};
 use super::theme::{ACCENT, BORDER, ERROR, FAINT, FIELD, FOCUS, MUTED, TEXT, WARNING, color, hover_frame, u};
 use super::{Backend, COMPOSER_CONTEXT, SendMessage, Settings, send_hint};
-use crate::core::catalog::{TerminalRow, list_models};
-use crate::core::error::{BridgeError, Result};
+use crate::core::catalog::TerminalRow;
+use crate::core::error::BridgeError;
 use crate::core::prefs::TabPrefs;
 use crate::core::session::{CHINESE_PREFIX, LATEST_CHINESE_PREFIX, Poll, Session, TURN_CONTINUES, TURN_DONE, Turns};
 use crate::core::text::{is_blank, strip};
@@ -83,7 +82,8 @@ pub enum PaneEvent {
     /// Choose this conversation's terminal, from a freshly read catalog.
     OpenPicker,
     SavePreferences,
-    ModelsLoaded(Vec<Value>),
+    /// Read Codex's model catalog again, for every tab.
+    RefreshModels,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,7 +238,10 @@ pub struct ConversationPane {
     /// Tracking jobs queued or running; `polling` when one is automatic.
     pub tracking: usize,
     pub polling: bool,
+    /// The workspace is reading the model catalog.
     loading_models: bool,
+    /// Why the catalog could not be read, while it is empty.
+    models_error: Option<String>,
     pub auto_paused: bool,
     pub unread: bool,
     pub offline: bool,
@@ -301,6 +304,7 @@ impl ConversationPane {
             tracking: 0,
             polling: false,
             loading_models: false,
+            models_error: None,
             auto_paused: false,
             unread: false,
             offline: false,
@@ -444,6 +448,28 @@ impl ConversationPane {
             self.log(notice);
         }
         cx.notify();
+    }
+
+    pub fn set_models_state(&mut self, loading: bool, error: Option<String>, cx: &mut Context<Self>) {
+        self.loading_models = loading;
+        self.models_error = error;
+        cx.notify();
+    }
+
+    /// Without a catalog the model menu holds only the default: these lines say why.
+    pub fn model_menu_note(&self) -> Vec<String> {
+        if self.models.has_catalog() {
+            return Vec::new();
+        }
+        catalog_note(self.loading_models, self.models_error.as_deref())
+    }
+
+    /// A failure the workspace reports in this conversation.
+    pub fn report_error(&mut self, text: String, cx: &mut Context<Self>) {
+        if !self.disposed {
+            self.show_error(None, text);
+            cx.notify();
+        }
     }
 
     pub fn dispose(&mut self) {
@@ -742,31 +768,6 @@ impl ConversationPane {
         cx.notify();
     }
 
-    pub fn refresh_models(&mut self, cx: &mut Context<Self>) {
-        if self.loading_models || self.disposed || cx.global::<Settings>().preview {
-            return;
-        }
-        self.loading_models = true;
-        let codex = strip(&cx.global::<Settings>().codex).to_string();
-        let load = cx.background_spawn(async move { list_models(&codex, Duration::from_secs(35)) });
-        cx.spawn(async move |this, cx| {
-            let result: Result<Vec<Value>> = load.await;
-            let _ = this.update(cx, |pane, cx| {
-                pane.loading_models = false;
-                if pane.disposed {
-                    return;
-                }
-                match result {
-                    Ok(records) => cx.emit(PaneEvent::ModelsLoaded(records)),
-                    Err(error) => pane.show_error(None, error.message().to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
     // ----- Rendering -----
 
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -892,8 +893,10 @@ impl ConversationPane {
         let model_menu = Button::new("model-pick").ghost().xsmall().icon(IconName::ChevronDown).dropdown_menu({
             let entity = entity.clone();
             move |mut menu, _, cx| {
-                let models = &entity.read(cx).models;
+                let pane = entity.read(cx);
+                let models = &pane.models;
                 let (current, choices) = (models.model.clone(), models.choices().to_vec());
+                let note = pane.model_menu_note();
                 for choice in choices {
                     let entity = entity.clone();
                     let checked = choice.label == current;
@@ -902,6 +905,12 @@ impl ConversationPane {
                             entity.update(cx, |this, cx| this.pick_model(&choice.label, window, cx));
                         },
                     ));
+                }
+                if !note.is_empty() {
+                    menu = menu.separator();
+                }
+                for line in note {
+                    menu = menu.item(PopupMenuItem::new(line).disabled(true));
                 }
                 menu
             }
@@ -987,7 +996,7 @@ impl ConversationPane {
                     .icon(IconName::RefreshCw)
                     .tooltip("刷新模型")
                     .loading(self.loading_models)
-                    .on_click(cx.listener(|this, _, _, cx| this.refresh_models(cx))),
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PaneEvent::RefreshModels))),
             )
             .child(div().flex_1())
             .child(div().flex_shrink_0().child(actions_menu))

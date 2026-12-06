@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Herdr Language Bridge app icon: an arch bridging 文 and A, its colour
+       running from one to the other. Apple's 1024 grid: the tile is 824 px at
+       (100, 100). Sizes of 32 px and less use icon-small.svg.
+       examples/app_icon.rs rebuilds the .icns and .ico from these files. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#21253a"/>
+      <stop offset="1" stop-color="#0e1016"/>
+    </linearGradient>
+    <linearGradient id="span" x1="300" y1="0" x2="724" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb089"/>
+      <stop offset="1" stop-color="#9caafb"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#fff" stroke-opacity="0.09" stroke-width="3"/>
+  <g fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#ffb089" d="M300 515 V530 M220 572 H380 M340 572 C328 624 288 668 220 685 M260 572 C272 624 312 668 380 685"/>
+    <path stroke="#9caafb" d="M644 685 L724 515 L804 685"/>
+    <path stroke="#9caafb" stroke-linecap="butt" d="M670.8 628 H777.2"/>
+    <path stroke="url(#span)" d="M300 455 A224.8 224.8 0 0 1 724 455"/>
+  </g>
+</svg>

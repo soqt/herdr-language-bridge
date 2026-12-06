@@ -2754,13 +2754,18 @@ name = "herdr-zh-bridge"
 version = "0.8.0"
 dependencies = [
  "async-channel",
+ "embed-resource",
  "gpui-base",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-platform",
  "indexmap",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "regex",
+ "resvg 0.46.0",
  "serde_json",
  "tempfile",
 ]
