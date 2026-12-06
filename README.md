@@ -1,136 +1,194 @@
-# 中文桥 · Herdr ZH Bridge
+<img src="assets/brand/icon.svg" alt="" width="112" align="right">
 
-使用中文与 Herdr 中的 LLM CLI 对话：独立 Codex 翻译任务把中文转为英文，发送到现有目标终端，再把本轮回复翻译为中文。左侧自动同步 Herdr 的机器与空间结构，每个空间显示其中终端的会话，可在同一屏幕左右、上下分栏排列；每个标签独立绑定一个终端，支持并行会话和模型 / Effort 选择。
+# Herdr Language Bridge
 
-A Chinese ↔ English translation companion for existing LLM CLI sessions in Herdr, with a sidebar that mirrors Herdr's machines and spaces, independent terminal tabs, and drag-to-split panes in both directions. Native app written in Rust with [GPUI](https://gpui.rs) and [gpui-component](https://github.com/longbridge/gpui-kit), for macOS and Windows.
+English · [简体中文](README.zh-CN.md)
 
-当前版本 **0.8（预览版）**：由 Python/Tk 重写为 Rust + GPUI 原生应用，单一可执行文件，不再需要 Python。macOS 已完成本地构建、自动化测试、离屏界面渲染，以及真实 `hc` / Herdr 布局 / Codex 模型目录的只读联调；Windows 代码可通过交叉类型检查，尚未实机验证。本项目为独立社区项目。Python 0.7 版本保留在 git 历史中。
+Talk to the LLM CLIs running in [Herdr](https://herdr.dev) in Chinese. A separate Codex translation job turns your Chinese into English, sends it to the terminal you picked, then translates that turn's reply back into Chinese. The sidebar mirrors Herdr's machines and spaces. Each tab is bound to one terminal, and tabs can be split side by side or stacked, so several conversations run on one screen, each with its own model and effort.
 
-## 安装前准备
+A native app for macOS and Windows, written in Rust with [GPUI](https://gpui.rs) and [gpui-component](https://github.com/longbridge/gpui-kit). Formerly “中文桥 · Herdr ZH Bridge”.
 
-- 已安装并登录的 Codex CLI，用作翻译 agent。
-- 已运行的 Herdr，以及可调用的 `hc`。目标终端不必报告 Herdr 状态。
-- 从源码构建时需要 [Rust](https://rustup.rs)。仓库的 `rust-toolchain.toml` 固定 Rust 1.99.1，rustup 会自动安装，不影响系统默认版本。
-  - macOS：Xcode 或 Command Line Tools。
-  - Windows：Visual Studio Build Tools（“使用 C++ 的桌面开发”，含 MSVC 和 Windows SDK）。发行版构建会用 Windows SDK 中的 `fxc.exe` 编译着色器；找不到时可用 `GPUI_FXC_PATH` 指定。
+**0.8 is a preview.** It is a rewrite of the Python/Tk app (0.7, kept in git history) as a single native executable, with no Python needed. On macOS it has been built, tested, rendered offscreen and run read-only against a real `hc`, Herdr layout and Codex model catalog. The Windows build compiles and passes the automated tests in CI but has not yet been checked on a real Windows PC. This is an independent community project.
 
-克隆仓库，或从 GitHub 的 **Code → Download ZIP** 下载并解压。下面的命令均在项目目录执行：
+## Download
+
+Get the latest version from **[Releases](https://github.com/soqt/herdr-language-bridge/releases/latest)**:
+
+| Platform | File | What it is |
+| --- | --- | --- |
+| macOS, Apple silicon | `Herdr-Language-Bridge-<version>-macos-arm64.dmg` | The app. Open the disk image and drag it to Applications. |
+| Windows, x64 | `Herdr-Language-Bridge-<version>-windows-x64.exe` | The app, as one portable executable. |
+| Either | `Herdr-Language-Bridge-<version>-<platform>-herdr-mod.zip` | The app plus Herdr's sidebar launcher and the install and update scripts. See [Herdr sidebar launcher](#herdr-sidebar-launcher-optional). |
+
+`SHA256SUMS.txt` in each release lists the files' checksums. Intel Macs have no download; [build from source](#build-from-source).
+
+The DMG and the EXE are the whole app: open it and it finds Herdr's spaces and terminals itself. The only thing they leave out is the launcher button inside Herdr's sidebar, which comes with the `-herdr-mod.zip` package.
+
+### Opening it the first time on macOS
+
+The app has an ad-hoc signature but is not notarized by Apple (that needs a paid Developer ID), so macOS stops it the first time:
+
+1. Open **Herdr Language Bridge** from Applications. When macOS says it cannot verify the app, click **Done**.
+2. Open **System Settings → Privacy & Security**, scroll to the message about Herdr Language Bridge and click **Open Anyway**, then confirm.
+
+Or remove the quarantine flag in Terminal, then open the app normally:
 
 ```sh
-git clone https://github.com/soqt/herdr-zh-bridge.git
-cd herdr-zh-bridge
-cargo run --release
+xattr -dr com.apple.quarantine "/Applications/Herdr Language Bridge.app"
 ```
 
-`cargo run --release -- --preview` 打开不会调用任何 CLI 的演示界面；`--target <终端地址>` 打开或定位绑定该终端的标签。
+### Opening it the first time on Windows
+
+The executable is not code-signed, so SmartScreen may say “Windows protected your PC”: click **More info → Run anyway**. Keep the `.exe` somewhere permanent, such as `%LOCALAPPDATA%\Programs`, and pin it to Start or the taskbar if you like. Settings are stored in `%APPDATA%\HerdrBridge`, not next to the executable, so replacing the file with a newer version keeps them.
+
+## Requirements
+
+- The [Codex CLI](https://github.com/openai/codex), installed and signed in. It is the translator.
+- Herdr, running, with `hc` available. Target terminals do not need to report their Herdr status.
+
+When started from Finder or the Start menu, the app looks for `hc`, `codex` and `herdr-app` on the PATH and also in `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin` (on Windows, `%LOCALAPPDATA%/Programs/herdr-app`, `%APPDATA%/npm` and similar), and adds those folders to the PATH of the programs it runs. You can also set full paths in Settings.
+
+## Herdr sidebar launcher (optional)
+
+The launcher is a Herdr mod: a panel in Herdr's sidebar with an **Open Language Bridge** button that opens the app on the focused terminal. It runs its own copy of the program, kept in the mod's folder. Download the `-herdr-mod.zip` for your platform and unzip it.
 
 ### macOS
 
+The zip's files carry the download quarantine too, so clear it first, then run the installer:
+
 ```sh
+cd ~/Downloads/Herdr-Language-Bridge-<version>-macos-arm64-herdr-mod
+xattr -dr com.apple.quarantine .
 sh install-macos.command
 ```
 
-安装器会使用目录中的发行版可执行文件，或在源码目录中先运行 `cargo build --release`，再创建 `~/Applications/HerdrBridge.app` 并打开。检测到 Herdr 配置目录时，会先运行 `herdr-app check`，通过后把启动入口安装到 `~/.config/herdr-app/mods/zh-bridge`。再次运行即为更新；旧应用和旧入口移动到 `~/Library/Application Support/HerdrBridge/backups`。不会覆盖无关的同名应用。这个 `.app` 只做了本机临时签名，不是公证过的发行版。
+The installer creates `~/Applications/Herdr Language Bridge.app` and opens it. When it finds Herdr's configuration folder, it runs `herdr-app check` and, if that passes, installs the launcher in `~/.config/herdr-app/mods/zh-bridge`. Running it again updates both. The replaced app and launcher are moved to `~/Library/Application Support/HerdrBridge/backups`, as is `HerdrBridge.app` from before the rename. An unrelated app with the same name is never overwritten. With this package you do not need the DMG as well.
 
 ### Windows
 
-在 PowerShell 运行：
+In PowerShell, in the unzipped folder:
 
 ```powershell
 .\install.ps1
 ```
 
-安装器会使用目录中的 `herdr-zh-bridge.exe`，或在源码目录中先运行 `cargo build --release`。随后运行 Herdr mod 检查，通过后把程序和启动入口安装到 `mods/zh-bridge`，并添加开始菜单项。如果自动查找失败，可用 `-HerdrHome` 指定 Herdr 配置目录、`-HerdrExe` 指定 `herdr-app.exe`、`-Binary` 指定程序路径。
+The installer runs Herdr's mod check, and if it passes, installs the program and the launcher in `mods/zh-bridge` and adds a Start menu entry. If it cannot find things itself, pass `-HerdrHome` (Herdr's configuration folder), `-HerdrExe` (the path to `herdr-app.exe`) or `-Binary` (the path to the program).
 
-更新已安装的版本：
+To update an installed copy, use the newer package:
 
 ```powershell
 .\update.ps1
 ```
 
-脚本先验证新程序能启动，再把旧程序（以及 0.7 的 Python 模块）移入备份目录、复制新版并打开，Herdr 本身无需重启。旧窗口仍开着时也可以更新。
+It first checks the new program starts, then moves the old program (and 0.7's Python modules) to a backup folder, copies the new version in and opens it. Herdr does not need a restart, and the old window may stay open. A Start menu entry from before the rename, “Herdr ZH Bridge”, becomes “Herdr Language Bridge”.
 
-## 0.8 界面
+## Build from source
 
-- macOS 上窗口没有标题栏：红绿灯按钮位于左侧栏顶部，旁边是应用名称和收起按钮。拖动侧栏顶部或标签栏空白处可移动窗口，双击可缩放。Windows 保留系统标题栏。
-- 左侧空间列表自动同步 Herdr 窗口（`herdr-app ls`，启动时读取，之后约每 4 秒刷新）：按机器分组（本机、各远程机器），组内顺序、名称与 Herdr 一致，在 Herdr 中新建、重命名或关闭空间后自动更新。点击机器标题可折叠该组，折叠状态会保存。不在 Herdr 窗口中的 hc 终端归入“其他”。
-- 每个会话固定位于其终端所在的 Herdr 空间；终端在 Herdr 中移到别的空间时，会话随之移动。空间行右侧的 **+** 在该空间新建会话，只列出该空间的终端；最右侧的状态点汇总该空间会话的状态（需处理 > 处理中 > 等待 > 新回复 > 离线）。没有会话的空间会直接列出其中的终端，点一下即可开始会话。
-- ⌘1–⌘9 / Ctrl+1–9 切换到列表中的第 1–9 个空间。右键空间行可新建会话或关闭该空间的全部会话。Herdr 中已关闭的空间若仍有会话，会以灰色保留，直到会话全部关闭。Herdr 窗口暂时无法读取时，列表保持上次的状态，侧栏底部显示提示。
-- 侧栏顶部的面板按钮或 ⌘B / Ctrl+B 可把列表收起为窄栏，只显示首字和状态点，给分栏留出更多宽度；收起状态会保存。切换空间会回到该空间上次聚焦的会话；后台空间里的发送和跟踪照常进行。
-- **+** 紧跟最后一个标签，点击后在该栏新建会话；当前空间的会话列表、分栏和设置在标签栏右侧 **⋯** 菜单中，也可在标签栏点右键。空间列表底部也有 **设置**。
-- 标签过多时才显示左右滚动按钮，也可使用鼠标滚轮。拖动至标签栏边缘会自动滚动。标签内有关闭按钮；发送中或仍在等待回复时关闭按钮不可用。
-- 同一空间内可以左右、上下任意分栏，在一个屏幕上同时显示多个终端会话。把标签拖到某个分栏内容区的左、右、上、下边缘，出现预览后松开即在该侧拆分；拖到中间则移入该分栏，拖到标签栏可合并或排序。分栏太小（宽不足 2 × 300、高不足 2 × 260 逻辑单位）时不会再拆分。Esc 或在窗口外松开会取消。空分栏自动收起，窗口尺寸不因分栏改变。拖动分隔线调整大小，双击恢复等分。
-- 标签栏 **⋯** 菜单可“向右分栏新建”“向下分栏新建”；标签右键菜单可向右 / 向下拆分或关闭会话。
-- 中性深灰、细边框和紧凑输入卡片。按钮、菜单项、标签和列表行都有清晰的悬停和按下状态。
-- 活动日志在每轮消息内默认展开，高度固定；新记录在框内滚动并始终显示滚动条，不会撑高对话。停在末尾时自动跟随最新记录，向上翻看时保持不动。滚轮先滚动日志，到顶或到底后再滚动对话。
-- 终端快照等超过 80 行的记录只显示标题和最后 80 行，并注明省略的行数；完整历史仍在原终端中。对话和日志都可以选择复制，长文本分段排版，拖选和长对话都保持流畅。
-- 输入框上方按 **模型 → Effort → ↻** 靠左排列，菜单固定靠右，控件同高；模型框最多 224 逻辑单位，窄分栏自动收缩。模型可从列表选择或直接输入 ID，完整 ID 可悬停查看，同名模型仍用 ID 区分。
-- 输入框支持系统中文输入法；输入法组字时按回车只确认候选，不会发送。
+You need [Rust](https://rustup.rs). The repository's `rust-toolchain.toml` pins Rust 1.99.1, which rustup installs on first use without changing your default.
 
-## 使用
-
-1. 点击左侧某个空间右侧的 **+**（或在空白空间中直接点击终端），选择该空间中的目标终端。
-2. 每个会话标签固定绑定一个目标。输入框上方选择翻译模型和 Effort，输入中文，按 **回车** 或点击 **发送**；**⇧↩**（Windows 为 **Shift+Enter**）换行。输入框立即清空，可以接着输入下一条，不必等终端回复。
-3. 每个会话有独立的发送和跟踪两个后台任务：上一条还在等待回复时可以继续发送，新消息按顺序送达，回复按顺序回译到各自那一轮的日志中；跟踪轮询不会推迟发送。多个会话可以同时工作。切换标签不停止翻译；后台完成的标签显示 **新回复**，异常显示 **需处理**。
-4. 把标签拖到内容区边缘建立分栏，可反复拆分成多列、多行；拖回另一栏的标签栏会作为普通标签合并。对话、草稿和正在运行的任务都保留。
-5. 每轮消息中的 **活动日志** 默认展开，显示发送的英文、终端原文（最后 80 行）、提取正文及错误记录；点击标题可折叠，再次展开时回到最新记录。完成后直接显示中文回复，不显示重复成功提示。
-
-Effort 右侧的 **↻** 刷新模型列表，不受正在发送或跟踪的任务影响。模型、Effort 和设置中的路径随时可改，已排队的任务沿用排队时的设置。输入栏的 **⋯** 菜单提供选择终端（重新读取终端列表）、回译最新回答、仅回译输入、重试回译、结束跟踪。路径和字号在标签栏 **⋯ → 设置** 中统一配置，也可按 ⌘,（Windows 为 Ctrl+,）。
-
-选择已绑定的终端会跳转到已有标签（必要时切换空间）。为已绑定的会话选择另一个终端会在同一分栏打开新标签，避免把两个终端的历史混在一起。同一窗口的所有空间中，一个终端只能绑定一个标签。
-
-快捷键：⌘⇧T / Ctrl+Shift+T 新建会话，Ctrl+Tab 在当前空间内切换，⌘⇧W / Ctrl+Shift+W 关闭当前标签，⌘1–⌘9 / Ctrl+1–9 切换空间，⌘B / Ctrl+B 收起或展开空间栏，回车（或 ⌘↩ / Ctrl+Enter）发送，⇧↩ / Shift+Enter 换行，Esc 取消拖动。macOS 菜单栏的“会话”菜单提供会话和空间栏操作。
-
-发送中或仍有待回译内容的标签不能关闭，含有这类标签的空间也不能“关闭全部会话”；需要放弃时从 **⋯ → 结束跟踪** 释放全部待回译的轮次，此操作不会停止原终端中的任务。关闭空间中最后一个会话后，该空间改为列出其中的终端。某个标签失败不会阻止其他标签发送；某条消息翻译失败也不会暂停同一标签的回复跟踪。
-
-## 配置与升级
-
-配置目录：Windows 为 `%APPDATA%/HerdrBridge`，macOS 为 `~/Library/Application Support/HerdrBridge`。可用 `HERDR_BRIDGE_HOME` 指定其他目录。
-
-配置文件为 `preferences.json`，版本 9，保存上次看到的 Herdr 空间（启动时立即显示，读到 Herdr 后更新）、当前空间、折叠的机器、空间栏是否收起、每个空间的分栏树与比例，以及各标签的终端、模型、Effort 和字号。版本 7 和版本 8（早期 0.8 自建空间）的文件会合并为一个空间，读到 Herdr 布局后各会话自动移到其终端所在的空间，未绑定终端的空白会话不再保留；新版本仍会写入版本 7 的标签列表，换回 0.7 时终端绑定不会丢失（空间和分栏除外）。不保存草稿、聊天内容或凭据。重启恢复绑定，不自动恢复发送或任务跟踪。没有配置文件时，会读取程序旁边旧版的 `.preferences.json`，保留旧文件。
-
-从 Finder 或开始菜单启动时，除了 PATH，还会在 `~/.local/bin`、`~/.cargo/bin`、`/opt/homebrew/bin`、`/usr/local/bin`（Windows 为 `%LOCALAPPDATA%/Programs/herdr-app`、`%APPDATA%/npm` 等）中查找 `hc`、`codex` 和 `herdr-app`，并把这些目录加入子进程的 PATH；仍可在设置中指定完整路径。
-
-## 翻译与回复提取
-
-中文输入 → 独立 Codex 翻译任务 B → hc send 粘贴英文并提交到现有终端 A → 等待本轮完成 → B 标记最终回答的原文行号 → 本地核对问题及位置 → B 将正文翻译为中文。
-
-- A 一直是现有会话，不启动新 A，也不通过 A 的启动参数传递问题。B 使用 `codex exec --ephemeral --sandbox read-only` 和本机 Codex 登录配置；所有参数直接传给程序，不经过 shell。
-- 模型目录通过 Codex app-server 的 model/list 查询。Effort 使用所选模型返回的 supportedReasoningEfforts；未读取目录时提供常用选项，由本次 Codex 请求确认可用性。“默认”不覆盖已有 Codex 设置。
-- 模型和 Effort 按会话独立设置，用于中译英、回答提取、英译中。每个任务使用排队时的模型，之后的修改或模型刷新只影响后续任务。
-- 发送时立即清空输入框。翻译或发送前的检查失败时，若输入框仍为空，原文会放回输入框；发送结果未知时不放回，以免重复发送，该轮保留在跟踪队列中，需要“重试回译”或“结束跟踪”。
-- 只回译经过位置校验的回答正文。无法确认本轮关系时暂停，不退回整屏翻译；可从原终端复制回答到输入框，选择“仅回译输入”。
-
-## 当前边界
-
-- 发送不检查目标状态。目标报告 Herdr 状态（OSC 7501）时按 idle / done 判断本轮完成；不报告时，以可见屏幕连续三次读取不变视为完成，回答中途停顿较久时可能提前回译，可用 ⋯ 菜单中的“回译最新回答”补译。中文桥自己所在的终端不会出现在终端列表中，也不能作为目标。
-- 上一轮未完成时发送的消息如何处理（排队或打断）取决于目标程序本身。不报告状态的目标连续处理多条消息时，屏幕要到全部完成后才稳定，各轮回复届时依次回译。
-- 回答识别仍依赖终端文本及模型判断，未直接订阅 Codex/Claude/Grok 的结构化会话事件。原文位置校验不是语义正确性的证明，问题滚出或截断时可能要求手动回译。
-- 并行会话会各自调用 Codex，时间和额度使用随任务数量增加；每轮通常包含两次翻译和一次提取。
-- 同一目标的去重范围是当前窗口；请勿用多个独立中文桥进程同时控制同一目标。
-- Windows 版本尚需实机验证：构建、高 DPI、跨显示器移动、中文输入法和安装脚本。macOS 上真实中文输入法组字也需在桌面环境中确认。
-- 附件和图片未实现。关闭整个窗口会停止后续跟踪，已经发送到原终端的任务不会撤回。
-
-## 代码结构与验证
-
-- `src/core/`：与界面无关的引擎。`herdr.rs`（hc 适配与身份校验）、`session.rs`（发送、等待、提取、回译；发送与跟踪共享的待回复队列）、`replies.rs`（回答位置校验）、`translator.rs`（Codex 翻译任务）、`catalog.rs`（终端层级与模型目录）、`prefs.rs`、`platform.rs`、`process.rs`。
-- `src/ui/`：GPUI 界面。`workspace.rs`（同步 Herdr 的空间列表、标签、分栏、拖动、窗口拖动区域、快捷键、配置保存）、`conversation.rs`（单个终端的对话、日志、输入卡片，以及发送、跟踪两个后台任务）、`picker.rs`（终端选择器）、`settings.rs`、`layout.rs` 与 `models.rs`（可单测的空间分栏树与模型状态）、`theme.rs`。
-- `mod/`：Herdr 原生侧栏启动入口，启动同目录中的程序。
-- `install-macos.command`、`install.ps1`、`update.ps1`：安装与更新；`test-installer.ps1` 检查 Windows 脚本。
+- macOS: Xcode or the Command Line Tools.
+- Windows: Visual Studio Build Tools with “Desktop development with C++” (MSVC and the Windows SDK). Release builds compile shaders with the SDK's `fxc.exe`. If it is not found, point `GPUI_FXC_PATH` at it.
 
 ```sh
-cargo test                       # 引擎、分栏与界面测试（无界面测试平台）
-cargo run -- --smoke-test        # 构建完整工作区后退出
-cargo run --example screenshot   # macOS：离屏渲染各个界面状态到 /tmp/herdr-zh-bridge-shots
+git clone https://github.com/soqt/herdr-language-bridge.git
+cd herdr-language-bridge
+cargo run --release
 ```
 
-测试覆盖：发送不受目标状态限制、无状态目标的屏幕稳定判断、结果未知时禁止重发、换程序检测、本轮回答校验、模型与 Effort 参数传递、模型目录分页协议、终端层级、配置迁移与隐私；界面测试在真实组件上模拟鼠标拖动分栏（左右与上下）、合并、排序和取消，拖动分隔线与双击复位，分栏空间不足时拒绝拆分，空间切换与焦点记忆、按 Herdr 布局归入空间并随终端移动、空白空间列出终端与空间 + 只提供本空间终端、机器折叠与 Herdr 改名、Herdr 关闭空间后保留至会话关闭、空间栏收起、忙碌空间禁止关闭全部会话、v7 / v8 配置迁移，以及并发发送和反向完成、回复及草稿隔离、同目标去重、离线终端、运行中禁止关闭。模拟协议测试不替代真实多终端验收。
+`cargo run --release -- --preview` opens a demo that calls no CLI. `--target <terminal address>` opens, or focuses, the tab bound to that terminal. The installers above also work from a source checkout: they run `cargo build --release` first.
+
+## Using it
+
+1. Click **+** beside a space in the sidebar, or click a terminal listed under a space that has no conversations yet, and pick the target terminal in that space.
+2. Each tab is bound to one target. Above the input, choose the translation model and effort, type in Chinese, and press **Return** or click **Send**. **⇧↩** (**Shift+Enter** on Windows) starts a new line. The input clears at once, so you can type the next message without waiting for the reply.
+3. Each conversation has two background jobs, one sending and one tracking replies. You can keep sending while a reply is pending: messages arrive in order, and each reply is translated into the log of its own turn. Tracking never delays a send, and several conversations work at the same time. Switching tabs does not stop anything. A tab that finished in the background shows **New reply**; one with a problem shows **Needs attention**.
+4. Drag a tab to the edge of the content area to split, as many times as you like, in columns or rows. Drag it onto another pane's tab bar to merge it back as an ordinary tab. Conversations, drafts and running jobs are kept.
+5. Each turn has an **activity log**, open by default, with the English that was sent, the terminal's raw text (last 80 lines), the extracted answer and any errors. Click its title to fold it; it opens at the newest entry again. When a turn finishes, the Chinese reply appears directly, without a separate success notice.
+
+The **↻** beside the effort reloads the model list, even while jobs are running. Model, effort and the paths in Settings can change at any time; a queued job keeps the settings it was queued with. The **⋯** menu by the input has: choose terminal (re-reads the terminal list), translate the latest answer, translate the input only, retry the translation, and stop tracking. Paths and text size are in **⋯ → Settings** on the tab bar, or ⌘, (Ctrl+, on Windows).
+
+Choosing a terminal that already has a tab jumps to that tab, switching space if needed. Choosing another terminal for a conversation that is already bound opens a new tab in the same pane, so two terminals' histories never mix. Within a window, a terminal can be bound to only one tab across all spaces.
+
+Shortcuts: ⌘⇧T / Ctrl+Shift+T new conversation, Ctrl+Tab next tab in the space, ⌘⇧W / Ctrl+Shift+W close the tab, ⌘1–⌘9 / Ctrl+1–9 switch space, ⌘B / Ctrl+B fold or unfold the space list, Return (or ⌘↩ / Ctrl+Enter) send, ⇧↩ / Shift+Enter new line, Esc cancel a drag. On macOS the menu bar's 会话 (Session) menu has the conversation and sidebar commands.
+
+A tab that is sending or still has replies to translate cannot be closed, and neither can “close all conversations” in its space. To give up, use **⋯ → Stop tracking**, which releases every pending turn; it does not stop the task in the target terminal. Closing the last conversation in a space makes the space list its terminals again. One tab failing does not stop the others from sending, and one message failing to translate does not pause reply tracking in its tab.
+
+## The interface
+
+The interface itself is in Chinese.
+
+- On macOS the window has no title bar: the traffic-light buttons sit at the top of the sidebar, beside the app's mark and the fold button. In full screen, and on Windows, the name shows beside the mark. Drag the top of the sidebar or empty space in a tab bar to move the window; double-click to zoom. Windows keeps the system title bar.
+- The space list follows Herdr's windows (`herdr-app ls`, read at launch and about every 4 seconds after). It is grouped by machine (this Mac or PC, then each remote machine), in Herdr's order and with Herdr's names, and follows spaces created, renamed or closed in Herdr. Click a machine's heading to fold its group; folding is saved. `hc` terminals outside any Herdr window are listed under 其他 (Other).
+- A conversation lives in the Herdr space of its terminal, and moves with the terminal when the terminal moves to another space in Herdr. A space's **+** starts a conversation there and lists only that space's terminals. The status dot at the right of a space row sums up its conversations (needs attention > working > waiting > new reply > offline). A space with no conversations lists its terminals directly; click one to start.
+- ⌘1–⌘9 / Ctrl+1–9 switch to the first nine spaces. Right-click a space row to start a conversation or close all of the space's conversations. A space closed in Herdr that still has conversations stays, greyed, until they are closed. If Herdr's windows cannot be read for a while, the list keeps its last state and the foot of the sidebar says so.
+- The panel button at the top of the sidebar, or ⌘B / Ctrl+B, folds the list into a narrow rail of initials and status dots, giving splits more width; this is saved. Switching space returns to the conversation last focused there. Sending and tracking carry on in background spaces.
+- The tab bar's **+** follows the last tab and starts a conversation in that pane. The space's conversation list, splitting and Settings are in the **⋯** menu at the right of the tab bar, or on right-click. **Settings** is also at the foot of the space list.
+- Scroll buttons appear only when the tabs overflow; the mouse wheel works too. Dragging to the edge of a tab bar scrolls it. A tab's close button is disabled while it is sending or waiting for a reply.
+- Panes in a space can be split left, right, up or down, any number of times, to show several terminals' conversations on one screen. Drag a tab to the left, right, top or bottom edge of a pane's content, and release when the preview shows to split on that side. Drop it in the middle to move it into that pane, or on a tab bar to merge or reorder. A pane too small to split (less than 2 × 300 wide or 2 × 260 high, in logical units) refuses. Esc, or releasing outside the window, cancels. Empty panes close themselves, and splitting never changes the window size. Drag a divider to resize; double-click it to share the space equally.
+- The tab bar's **⋯** menu can open a new conversation split to the right or below; a tab's right-click menu can split it right or down, or close it.
+- Neutral dark grey, thin borders, a compact input card. Buttons, menu items, tabs and list rows show clear hover and pressed states.
+- A turn's activity log opens at a fixed height. New entries scroll inside it, with a scrollbar always shown, and it never grows the conversation. It follows the newest entry while you are at the bottom and holds still while you read further up. The wheel scrolls the log first, then the conversation once the log reaches its top or bottom.
+- Entries over 80 lines, such as terminal snapshots, show their title and last 80 lines and say how many were left out; the full history stays in the terminal. Conversations and logs are selectable for copying. Long text is laid out in chunks, so selecting and long conversations stay smooth.
+- Above the input sit **Model → Effort → ↻** on the left and the menu on the right, all the same height. The model box is at most 224 logical units wide and shrinks in narrow panes. Pick a model from the list or type its ID; hover to see a full ID. Models with the same name are told apart by ID.
+- The input works with the system's Chinese input methods. While a candidate is being composed, Return only confirms it and does not send.
+
+## Settings and upgrades
+
+Settings are stored in `%APPDATA%/HerdrBridge` on Windows and `~/Library/Application Support/HerdrBridge` on macOS; `HERDR_BRIDGE_HOME` points elsewhere. The rename kept the program's file name `herdr-zh-bridge`, the launcher folder `mods/zh-bridge`, the settings folder and `HERDR_BRIDGE_HOME`, so existing installs update in place.
+
+The file is `preferences.json`, version 9. It keeps the Herdr spaces last seen (shown at once at launch and updated when Herdr is read), the current space, folded machines, whether the space list is folded, each space's split tree and ratios, and each tab's terminal, model, effort and text size. Files of version 7, and version 8 (early 0.8 with its own spaces), are merged into one space; once Herdr's layout is read, conversations move to their terminals' spaces and empty unbound conversations are dropped. The tab list is still also written in the version 7 form, so going back to 0.7 keeps terminal bindings (though not spaces or splits). Drafts, conversation text and credentials are never saved. A restart restores bindings but does not resume sending or tracking. Without a settings file, the old `.preferences.json` beside the program is read and left in place.
+
+## Translation and reply extraction
+
+Chinese input → separate Codex translation job B → `hc send` pastes the English and submits it to the existing terminal A → wait for the turn to finish → B marks the line numbers of the final answer in A's raw text → the app checks the question and the answer's position locally → B translates the answer into Chinese.
+
+- A is always the existing session. No new A is started, and the question is never passed through A's launch arguments. B runs `codex exec --ephemeral --sandbox read-only` with this machine's Codex sign-in and settings. Arguments go to the program directly, never through a shell.
+- The model list comes from the Codex app-server's `model/list`. Effort choices are the chosen model's `supportedReasoningEfforts`; before the list is read, common values are offered and Codex confirms them on use. “默认” (Default) leaves your Codex setting alone.
+- Model and effort are per conversation and apply to translating into English, extracting the answer and translating into Chinese. Each job uses the model it was queued with; later changes and list reloads affect only later jobs.
+- The input clears when you send. If translating or the pre-send checks fail and the input is still empty, your text is put back. If it is unknown whether the send went through, the text is not put back, to avoid sending twice; the turn stays in the tracking queue until you “retry the translation” or “stop tracking”.
+- Only an answer whose position checks out is translated. When the turn's answer cannot be confirmed, tracking pauses rather than falling back to translating the whole screen. You can copy the answer from the terminal into the input and choose “translate the input only”.
+
+## Limitations
+
+- Sending never checks the target's status. When a target reports Herdr status (OSC 7501), idle / done marks the end of a turn. When it does not, three identical reads of the visible screen in a row count as done, so an answer that pauses for long may be translated early; use “translate the latest answer” in the ⋯ menu to catch up. The terminal Language Bridge itself runs in never appears in the terminal list and cannot be a target.
+- What happens to a message sent before the previous turn finished (queued or interrupting) is up to the target program. A target that reports no status and works through several messages only settles once all are done; the replies are then translated in turn.
+- Finding the answer still relies on terminal text and the model's judgement; the app does not subscribe to Codex, Claude or Grok's structured session events. The position check is not proof the answer is right, and a question that scrolled away or was cut off may need a manual translation.
+- Each conversation calls Codex on its own, so time and quota grow with the number of jobs. A turn usually takes two translations and one extraction.
+- Duplicate targets are detected within one window. Do not control one target from several separate Language Bridge processes at once.
+- Windows still needs checking on real hardware: the build, high DPI, moving between monitors, Chinese input methods and the install scripts. On macOS, real Chinese input-method composition also needs confirming on a desktop.
+- Attachments and images are not supported. Closing the window stops further tracking; tasks already sent to a terminal are not withdrawn.
+
+## Code layout and tests
+
+- `src/core/`: the engine, free of UI. `herdr.rs` (the `hc` adapter and identity checks), `session.rs` (send, wait, extract, translate back; the pending-reply queue shared by sending and tracking), `replies.rs` (answer position checks), `translator.rs` (Codex translation jobs), `catalog.rs` (terminal hierarchy and model catalog), `prefs.rs`, `platform.rs`, `process.rs`.
+- `src/ui/`: the GPUI interface. `workspace.rs` (the space list synced with Herdr, tabs, splits, dragging, window drag areas, shortcuts, saving settings), `conversation.rs` (one terminal's conversation, log, input card, and its send and track jobs), `picker.rs` (terminal picker), `settings.rs`, `layout.rs` and `models.rs` (the unit-tested split tree and model state), `theme.rs`.
+- `mod/`: the Herdr sidebar launcher, which starts the program in its own folder.
+- `assets/brand/`: the app icon. `icon.svg` (with `icon-small.svg` below 32 px) is the source and `mark.svg` is the sidebar's mark. `AppIcon.icns` goes into the macOS app bundle and is also set as the Dock icon at run time, since the launcher runs the bare executable. `build.rs` embeds `app.ico` in the Windows program. `cargo run --example app_icon` regenerates both from the SVGs.
+- `install-macos.command`, `install.ps1`, `update.ps1`: install and update. `test-installer.ps1` checks the Windows scripts. `scripts/package-macos.sh` builds the app bundle and the DMG.
+
+```sh
+cargo test                       # engine, split and UI tests (headless test platform)
+cargo run -- --smoke-test        # build the whole workspace, then quit
+cargo run --example screenshot   # macOS: render each UI state offscreen to /tmp/herdr-zh-bridge-shots
+cargo run --example app_icon     # macOS: regenerate the .icns and .ico from assets/brand
+```
+
+The tests cover: sending regardless of target status, settled-screen detection for targets without status, no resend when a send's result is unknown, detecting a different program in the terminal, checking the turn's answer, passing model and effort through, the paged model-catalog protocol, the terminal hierarchy, settings migration and privacy. UI tests drive real components with simulated mouse drags: splitting (sideways and stacked), merging, reordering and cancelling; dragging a divider and resetting it with a double-click; refusing to split a pane without room; switching spaces and remembering focus; placing conversations in their Herdr space and moving them with their terminal; empty spaces listing their terminals and a space's + offering only its own; folding machines and Herdr renames; spaces closed in Herdr staying until their conversations close; folding the space list; busy spaces refusing “close all”; v7 / v8 settings migration; and concurrent sends finishing in reverse, separate replies and drafts, duplicate targets, offline terminals, and no closing while running. Simulated-protocol tests do not replace checking with real terminals.
+
+## Releasing
+
+1. Set the new version in `Cargo.toml`, build once to update `Cargo.lock`, and commit.
+2. Tag and push: `git tag v0.8.1 && git push origin v0.8.1`.
+3. CI runs the checks on macOS and Windows, builds the DMG, the EXE and both `-herdr-mod.zip` packages, and drafts a GitHub release with them and `SHA256SUMS.txt`. It fails if the tag does not match `Cargo.toml`.
+4. Check the draft, edit its notes, and publish it.
+
+Every CI run also uploads the same files as workflow artifacts, so a pull request's packages can be tried before tagging.
 
 ## License
 
-[MIT License](LICENSE) · Copyright (c) 2026 Yvmeng Wang。
+[MIT License](LICENSE) · Copyright (c) 2026 Yvmeng Wang.
 
-参考：
+References:
 - https://herdr.dev/core/
 - https://github.com/herdrdev/herdr-core/blob/master/docs/commands.md
 - https://github.com/herdrdev/herdr-app/blob/master/defaults/AGENTS.md

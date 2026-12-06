@@ -1,0 +1,4 @@
+# Link the C runtime into the Windows executable, so the released .exe starts
+# on machines without the Visual C++ Redistributable. CI checks its imports.
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
