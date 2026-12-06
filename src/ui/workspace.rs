@@ -14,8 +14,8 @@ use std::time::Duration;
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Render,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div, point,
-    prelude::FluentBuilder, px, relative,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div, img,
+    point, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     Icon, IconName, Sizable,
@@ -32,12 +32,12 @@ use serde_json::Value;
 use super::conversation::{ConversationPane, PaneEvent, TabStatus};
 use super::layout::{self, DropTarget, EMPTY, Edge, Layout, Node, PaneId, Space, SpaceId, TabId};
 use super::theme::{
-    ACCENT, ACCENT_TEXT, BG, BORDER, CARD, CONTROL_HOVER, CONTROL_PRESSED, FAINT, FOCUS, HOVER, MUTED, SELECTED,
-    SELECTION, TEXT, WARNING, color, to_px, u,
+    ACCENT, BG, BORDER, CARD, CONTROL_HOVER, CONTROL_PRESSED, FAINT, FOCUS, HOVER, MUTED, SELECTED, SELECTION, TEXT,
+    WARNING, color, to_px, u,
 };
 use super::{
-    Backend, CancelDrag, CloseTab, NewTab, NextTab, OWN_TITLEBAR, OpenSettings, SelectSpace, Settings, ToggleSidebar,
-    WORKSPACE_CONTEXT, picker, settings,
+    BRAND_MARK, Backend, CancelDrag, CloseTab, NewTab, NextTab, OWN_TITLEBAR, OpenSettings, SelectSpace, Settings,
+    ToggleSidebar, WORKSPACE_CONTEXT, picker, settings,
 };
 use crate::core::catalog::{Catalog, HerdrSpace, TerminalRow, load_terminals};
 use crate::core::prefs::{self, Axis, OTHER_SPACE, Preferences, SpacePrefs, TabPrefs};
@@ -208,7 +208,11 @@ pub struct Workspace {
     catalog_note: Option<String>,
     pick_after: Option<Pick>,
     ticks: u32,
+    /// Codex's model catalog, shared by every tab.
     models: Vec<Value>,
+    models_loading: bool,
+    /// Why the last catalog read failed, until one succeeds.
+    models_error: Option<String>,
     prefs_path: Option<PathBuf>,
     /// What was last written, so an unchanged state is not written again.
     saved: RefCell<Option<Preferences>>,
@@ -265,6 +269,8 @@ impl Workspace {
             pick_after: None,
             ticks: 0,
             models: Vec::new(),
+            models_loading: false,
+            models_error: None,
             prefs_path,
             saved: RefCell::new(None),
             ready: false,
@@ -308,6 +314,7 @@ impl Workspace {
         this.ready = true;
         this.select_space(this.current, window, cx);
         this.refresh_catalog(window, cx);
+        this.refresh_models(None, window, cx);
         this
     }
 
@@ -690,6 +697,8 @@ impl Workspace {
             let models = self.models.clone();
             pane.update(cx, |pane, cx| pane.apply_models(&models, window, cx));
         }
+        let (loading, error) = (self.models_loading, self.models_error.clone());
+        pane.update(cx, |pane, cx| pane.set_models_state(loading, error, cx));
         let subscriptions =
             [cx.subscribe_in(&pane, window, Self::on_pane_event), cx.observe(&pane, |_, _, cx| cx.notify())];
         self.panes.insert(id, pane);
@@ -981,11 +990,58 @@ impl Workspace {
     }
 
     /// Every tab takes the catalog at once; queued jobs keep their model.
+    /// An effort the catalog resets is saved, so its notice is not repeated
+    /// at every launch.
     pub fn apply_models(&mut self, records: Vec<Value>, window: &mut Window, cx: &mut Context<Self>) {
         self.models = records;
         for pane in self.panes.values() {
             let models = self.models.clone();
             pane.update(cx, |pane, cx| pane.apply_models(&models, window, cx));
+        }
+        self.save_preferences(cx);
+    }
+
+    /// Reads Codex's model catalog for every tab: at launch, and when a tab's
+    /// refresh button asks (`from`). Only an asked-for failure is reported in
+    /// a conversation; otherwise the model menu says why it is empty.
+    pub fn refresh_models(&mut self, from: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = cx.global::<Settings>();
+        if self.models_loading || settings.preview {
+            return;
+        }
+        self.models_loading = true;
+        let codex = strip(&settings.codex).to_string();
+        let mut session = (cx.global::<Backend>().0)();
+        session.translator.configure(&codex, "", "");
+        let load = cx.background_spawn(async move { session.translator.list_models() });
+        self.sync_models_state(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let result = load.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.models_loading = false;
+                match result {
+                    Ok(records) => {
+                        this.models_error = None;
+                        this.apply_models(records, window, cx);
+                    }
+                    Err(error) => {
+                        let message = error.message().to_string();
+                        if let Some(pane) = from.and_then(|id| this.panes.get(&id)) {
+                            pane.update(cx, |pane, cx| pane.report_error(message.clone(), cx));
+                        }
+                        this.models_error = Some(message);
+                    }
+                }
+                this.sync_models_state(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn sync_models_state(&self, cx: &mut Context<Self>) {
+        for pane in self.panes.values() {
+            let error = self.models_error.clone();
+            pane.update(cx, |pane, cx| pane.set_models_state(self.models_loading, error, cx));
         }
     }
 
@@ -1008,7 +1064,7 @@ impl Workspace {
             }
             PaneEvent::OpenPicker => self.pick(Pick::Tab(id), window, cx),
             PaneEvent::SavePreferences => self.save_preferences(cx),
-            PaneEvent::ModelsLoaded(records) => self.apply_models(records.clone(), window, cx),
+            PaneEvent::RefreshModels => self.refresh_models(Some(id), window, cx),
         }
     }
 
@@ -1397,7 +1453,8 @@ impl Workspace {
             .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)))
     }
 
-    /// The top row: the window buttons on macOS, then the app's name.
+    /// The top row: the window buttons on macOS, then the app's mark, and its
+    /// name where the buttons leave room for it.
     fn render_title(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let buttons = OWN_TITLEBAR && !window.is_fullscreen();
         let row = h_flex()
@@ -1415,19 +1472,7 @@ impl Workspace {
         if self.collapsed {
             return row;
         }
-        let mark = div()
-            .flex_shrink_0()
-            .size(u(22))
-            .rounded(u(6))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(color(ACCENT))
-            .text_size(u(13))
-            .font_weight(FontWeight::BOLD)
-            .text_color(color(ACCENT_TEXT))
-            .child("中");
-        row.child(mark)
+        row.child(img(BRAND_MARK).flex_shrink_0().w(u(30)).h(u(20)))
             .child(
                 div()
                     .flex_1()
@@ -1436,7 +1481,7 @@ impl Workspace {
                     .text_size(u(15))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color(TEXT))
-                    .child("中文桥"),
+                    .when(!buttons, |d| d.child("Language Bridge")),
             )
             .child(self.toggle_button(cx))
     }

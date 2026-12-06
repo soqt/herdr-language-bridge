@@ -50,6 +50,16 @@ foreach ($name in @('herdr-zh-bridge.exe', 'main.js', 'bridge.py', 'panel.py', '
 Copy-Item -LiteralPath $bridge -Destination (Join-Path $destination 'herdr-zh-bridge.exe')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mod\main.js') -Destination (Join-Path $destination 'main.js')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mod\mod.json') -Destination (Join-Path $destination 'mod.json') -Force
+# The app was renamed from Herdr ZH Bridge; its Start menu entry follows.
+$programs = [Environment]::GetFolderPath('Programs')
+$oldShortcut = Join-Path $programs 'Herdr ZH Bridge.lnk'
+$newShortcut = Join-Path $programs 'Herdr Language Bridge.lnk'
+if ((Test-Path -LiteralPath $oldShortcut) -and -not (Test-Path -LiteralPath $newShortcut)) {
+    Move-Item -LiteralPath $oldShortcut -Destination $newShortcut
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($newShortcut)
+    $shortcut.Description = 'Herdr Language Bridge'
+    $shortcut.Save()
+}
 Write-Output "Updated to $version. Backup: $backup"
 $arguments = @()
 if ($Target) { $arguments += @('--target', $Target) }

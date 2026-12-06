@@ -1,8 +1,12 @@
-//! Herdr ZH Bridge: a Chinese ↔ English companion for existing LLM CLI
-//! sessions in Herdr. `core` is the UI-free engine; `ui` is the GPUI app.
+//! Herdr Language Bridge: a Chinese ↔ English companion for existing LLM
+//! CLI sessions in Herdr. `core` is the UI-free engine; `ui` is the GPUI app.
 
 pub mod core;
 pub mod ui;
+
+/// The name people see. Paths, the executable and the mod keep
+/// `herdr-zh-bridge`, so installs from before the rename still update.
+pub const APP_NAME: &str = "Herdr Language Bridge";
 
 #[derive(Debug, Default)]
 pub struct Options {

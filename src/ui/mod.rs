@@ -24,13 +24,13 @@ use gpui::{
 };
 use gpui_component::Root;
 
-use crate::Options;
 use crate::core::catalog::herdr_executable;
 use crate::core::herdr::Core;
 use crate::core::platform::application_home;
 use crate::core::prefs::{self, Preferences};
 use crate::core::session::Session;
 use crate::core::translator::Translator;
+use crate::{APP_NAME, Options};
 use workspace::Workspace;
 
 actions!(herdr_zh_bridge, [NewTab, CloseTab, NextTab, ToggleSidebar, OpenSettings, SendMessage, CancelDrag, Quit]);
@@ -77,11 +77,15 @@ impl Backend {
 /// uses (`assets/icons`, ISC licence).
 pub struct Assets;
 
+/// The app icon's bridge, drawn in colour beside the app's name.
+pub const BRAND_MARK: &str = "brand/mark.svg";
+
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
         let extra: &'static [u8] = match path {
             "icons/monitor.svg" => include_bytes!("../../assets/icons/monitor.svg"),
             "icons/server.svg" => include_bytes!("../../assets/icons/server.svg"),
+            BRAND_MARK => include_bytes!("../../assets/brand/mark.svg"),
             _ => return gpui_kit_assets::Assets.load(path),
         };
         Ok(Some(Cow::Borrowed(extra)))
@@ -133,12 +137,12 @@ pub fn bind_keys(cx: &mut App) {
 fn set_menus(cx: &mut App) {
     cx.set_menus(vec![
         Menu {
-            name: "中文桥".into(),
+            name: APP_NAME.into(),
             disabled: false,
             items: vec![
                 MenuItem::action("设置…", OpenSettings),
                 MenuItem::separator(),
-                MenuItem::action("退出中文桥", Quit),
+                MenuItem::action(format!("退出 {APP_NAME}"), Quit),
             ],
         },
         Menu {
@@ -185,6 +189,8 @@ pub fn run(options: Options) {
     };
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         init(settings, Backend::system(), cx);
+        #[cfg(target_os = "macos")]
+        set_dock_icon();
         set_menus(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -197,6 +203,22 @@ pub fn run(options: Options) {
     });
 }
 
+/// Shows the logo in the Dock and the app switcher however the app started:
+/// the Herdr mod runs the bare executable, which has no bundle icon.
+#[cfg(target_os = "macos")]
+fn set_dock_icon() {
+    use objc2::{AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let data = NSData::with_bytes(include_bytes!("../../assets/brand/AppIcon.icns"));
+    if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
+        // SAFETY: on the main thread, and the image is not nil.
+        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
+    }
+}
+
 fn open_window(prefs: Preferences, prefs_path: Option<PathBuf>, options: Options, cx: &mut App) {
     let zoom = prefs.zoom;
     let screen = cx.primary_display().map(|d| d.bounds().size);
@@ -205,7 +227,7 @@ fn open_window(prefs: Preferences, prefs_path: Option<PathBuf>, options: Options
     let width = fit(1080. * zoom, 60., screen.map(|s| f32::from(s.width)));
     let height = fit(880. * zoom, 90., screen.map(|s| f32::from(s.height)));
     let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-    let title = if options.preview { "中文桥 · 界面预览" } else { "中文桥 · Herdr" };
+    let title = if options.preview { format!("{APP_NAME} · 界面预览") } else { APP_NAME.to_string() };
     let window = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

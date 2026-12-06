@@ -1,9 +1,11 @@
 //! Translation worker B: an ephemeral, read-only `codex exec` per request.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::catalog::list_models;
 use super::error::{BridgeError, Result};
 use super::platform::executable;
 use super::process::{RunRequest, Runner, system_runner};
@@ -30,6 +32,8 @@ pub trait Translate: Send {
     fn configure(&mut self, _binary: &str, _model: &str, _effort: &str) {}
     fn translate(&self, text: &str, language: Language) -> Result<String>;
     fn extract_reply(&self, screen: &str, before: Option<&str>, expected: &str) -> Result<String>;
+    /// The models this translator can use, as Codex's `model/list` records.
+    fn list_models(&self) -> Result<Vec<Value>>;
 }
 
 /// npm installs a `.cmd` wrapper on Windows; run its script with node instead
@@ -108,6 +112,10 @@ impl Translate for Translator {
         self.binary = binary.to_string();
         self.model = model.to_string();
         self.effort = effort.to_string();
+    }
+
+    fn list_models(&self) -> Result<Vec<Value>> {
+        list_models(&self.binary, Duration::from_secs(35))
     }
 
     fn translate(&self, text: &str, language: Language) -> Result<String> {

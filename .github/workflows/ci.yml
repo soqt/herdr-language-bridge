@@ -50,6 +50,8 @@ jobs:
             cp install.ps1 update.ps1 "$out/"
           else
             cp install-macos.command "$out/"
+            mkdir -p "$out/assets/brand"
+            cp assets/brand/AppIcon.icns "$out/assets/brand/"
             chmod +x "$out/install-macos.command" "$out/${{ matrix.binary }}"
           fi
           "$out/${{ matrix.binary }}" --version

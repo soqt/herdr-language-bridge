@@ -12,7 +12,7 @@ use gpui::{
 use gpui_component::{Root, WindowExt};
 use serde_json::{Value, json};
 
-use super::conversation::{ChatItem, ConversationPane, Role};
+use super::conversation::{ChatItem, ConversationPane, PaneEvent, Role};
 use super::layout::{PaneId, SpaceId, TabId};
 use super::workspace::Workspace;
 use super::{Backend, Settings};
@@ -37,7 +37,23 @@ type World = Arc<Mutex<HashMap<String, Terminal>>>;
 type HerdrWindow = Arc<Mutex<Option<Value>>>;
 
 struct FakeCore(World, HerdrWindow);
-struct FakeTranslator;
+struct FakeTranslator {
+    models: Models,
+    binary: String,
+}
+
+/// What Codex's `model/list` answers (no models unless a test sets some),
+/// and the binaries it was asked with.
+struct ModelService {
+    answer: std::result::Result<Vec<Value>, String>,
+    asked: Vec<String>,
+}
+
+type Models = Arc<Mutex<ModelService>>;
+
+fn models(answer: std::result::Result<Vec<Value>, String>) -> Models {
+    Arc::new(Mutex::new(ModelService { answer, asked: Vec::new() }))
+}
 
 impl Terminals for FakeCore {
     fn terminals(&self) -> Result<Vec<Value>> {
@@ -77,6 +93,14 @@ fn herdr(spaces: &[(&str, &str, &[&str])]) -> Value {
 }
 
 impl Translate for FakeTranslator {
+    fn configure(&mut self, binary: &str, _: &str, _: &str) {
+        self.binary = binary.to_string();
+    }
+    fn list_models(&self) -> Result<Vec<Value>> {
+        let mut service = self.models.lock().unwrap();
+        service.asked.push(self.binary.clone());
+        service.answer.clone().map_err(BridgeError::new)
+    }
     fn translate(&self, text: &str, language: Language) -> Result<String> {
         Ok(match language {
             Language::English => format!("English {text}"),
@@ -123,6 +147,7 @@ struct Harness<'a> {
     workspace: Entity<Workspace>,
     world: World,
     window: HerdrWindow,
+    models: Models,
 }
 
 fn open(cx: &mut TestAppContext, prefs: Preferences, path: Option<PathBuf>, world: World) -> Harness<'_> {
@@ -137,10 +162,23 @@ fn open_with(
     world: World,
     layout: Option<Value>,
 ) -> Harness<'_> {
+    open_with_models(cx, prefs, path, world, layout, models(Ok(Vec::new())))
+}
+
+/// With Codex's model catalog answering from `models`.
+fn open_with_models(
+    cx: &mut TestAppContext,
+    prefs: Preferences,
+    path: Option<PathBuf>,
+    world: World,
+    layout: Option<Value>,
+    models: Models,
+) -> Harness<'_> {
     let herdr_window = HerdrWindow::new(Mutex::new(layout));
-    let (backend_world, backend_window) = (world.clone(), herdr_window.clone());
+    let (backend_world, backend_window, backend_models) = (world.clone(), herdr_window.clone(), models.clone());
     let backend = Backend(Arc::new(move || {
-        Session::new(Box::new(FakeCore(backend_world.clone(), backend_window.clone())), Box::new(FakeTranslator))
+        let translator = FakeTranslator { models: backend_models.clone(), binary: String::new() };
+        Session::new(Box::new(FakeCore(backend_world.clone(), backend_window.clone())), Box::new(translator))
     }));
     let settings =
         Settings { hc: "hc".into(), codex: "codex".into(), herdr: "herdr-app".into(), zoom: 1.0, preview: false };
@@ -154,7 +192,7 @@ fn open_with(
     let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
     cx.simulate_resize(size(px(1000.), px(700.)));
     cx.run_until_parked();
-    Harness { cx, workspace, world, window: herdr_window }
+    Harness { cx, workspace, world, window: herdr_window, models }
 }
 
 impl Harness<'_> {
@@ -996,4 +1034,73 @@ fn a_reply_shown_in_an_unfocused_pane_is_read_when_its_space_opens(cx: &mut Test
     h.on_workspace(|w, window, cx| w.select_space(ids[0], window, cx));
     assert_eq!(h.workspace.read_with(h.cx, |w, _| w.active()), Some(t1));
     assert!(pane.read_with(h.cx, |p, _| p.visible && !p.unread));
+}
+
+fn catalog() -> Vec<Value> {
+    vec![
+        json!({"model": "m1", "displayName": "Model One", "supportedReasoningEfforts": [{"reasoningEffort": "high"}]}),
+        json!({"model": "m2", "displayName": "Model Two"}),
+    ]
+}
+
+fn menu(h: &mut Harness, index: usize) -> (Vec<String>, Vec<String>) {
+    h.pane(index)
+        .read_with(h.cx, |p, _| (p.models.choices().iter().map(|c| c.label.clone()).collect(), p.model_menu_note()))
+}
+
+#[gpui::test]
+fn the_model_catalog_loads_at_launch_and_reaches_new_tabs(cx: &mut TestAppContext) {
+    let world = world(&["t1", "t2"]);
+    let mut h = open_with_models(cx, tabs(&["t1"]), None, world, None, models(Ok(catalog())));
+    assert_eq!(h.models.lock().unwrap().asked, ["codex"]);
+    let (labels, note) = menu(&mut h, 0);
+    assert_eq!(labels, [super::models::DEFAULT_MODEL, "Model One", "Model Two"]);
+    assert!(note.is_empty());
+    h.on_workspace(|w, window, cx| w.new_tab("t2", None, false, window, cx));
+    let index = h.workspace.read_with(h.cx, |w, cx| {
+        w.layout().order().iter().position(|t| w.pane(*t).unwrap().read(cx).target == "t2").unwrap()
+    });
+    assert_eq!(menu(&mut h, index).0.len(), 3);
+    // One read serves every tab.
+    assert_eq!(h.models.lock().unwrap().asked.len(), 1);
+}
+
+#[gpui::test]
+fn a_failed_model_read_shows_in_the_menu_and_only_in_the_asking_chat(cx: &mut TestAppContext) {
+    let service = models(Err("无法启动 codex".into()));
+    let mut h = open_with_models(cx, tabs(&["t1", "t2"]), None, world(&["t1", "t2"]), None, service.clone());
+    for index in 0..2 {
+        let (labels, note) = menu(&mut h, index);
+        assert_eq!(labels.len(), 1);
+        assert_eq!(note[1], "无法启动 codex");
+        assert!(h.chat(index).is_empty());
+    }
+    // The refresh button reads again, with the configured Codex.
+    h.cx.update(|_, cx| cx.global_mut::<Settings>().codex = " /opt/codex/bin/codex ".into());
+    h.on_pane(1, |_, _, cx| cx.emit(PaneEvent::RefreshModels));
+    assert_eq!(h.chat(1), [(Role::Attention, "无法启动 codex".to_string())]);
+    assert!(h.chat(0).is_empty());
+    service.lock().unwrap().answer = Ok(catalog());
+    h.on_pane(1, |_, _, cx| cx.emit(PaneEvent::RefreshModels));
+    assert_eq!(service.lock().unwrap().asked.last().unwrap(), "/opt/codex/bin/codex");
+    for index in 0..2 {
+        let (labels, note) = menu(&mut h, index);
+        assert_eq!((labels.len(), note.len()), (3, 0));
+    }
+}
+
+#[gpui::test]
+fn a_restored_effort_the_model_lacks_resets_once_and_is_saved(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("preferences.json");
+    let mut prefs = tabs(&[]);
+    let tab = TabPrefs { target: "t1".into(), model: "m1".into(), effort: "max".into(), ..Default::default() };
+    prefs.spaces[0].layout = Some(Tree::pane(vec![tab]));
+    let mut h = open_with_models(cx, prefs, Some(path.clone()), world(&["t1"]), None, models(Ok(catalog())));
+    let shown = h.pane(0).read_with(h.cx, |p, _| (p.models.model.clone(), p.models.slug(), p.models.effort_value()));
+    assert_eq!(shown, ("Model One".to_string(), "m1".to_string(), String::new()));
+    let notices = h.logs(0).iter().flat_map(|(entries, _)| entries).filter(|e| e.contains("不支持 max")).count();
+    assert_eq!(notices, 1);
+    let saved = prefs::load(&path, None, "x".into());
+    assert_eq!((saved.tabs()[0].model.as_str(), saved.tabs()[0].effort.as_str()), ("m1", ""));
 }

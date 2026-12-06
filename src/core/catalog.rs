@@ -308,7 +308,7 @@ pub fn query_models(
     let mut rpc = Rpc { write, messages, deadline, sequence: 0 };
     rpc.request(
         "initialize",
-        json!({"clientInfo": {"name": "herdr_zh_bridge", "title": "Herdr Chinese translator",
+        json!({"clientInfo": {"name": "herdr_zh_bridge", "title": crate::APP_NAME,
                               "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}}),
     )?;
     (rpc.write)(&json!({"method": "initialized", "params": {}}))?;

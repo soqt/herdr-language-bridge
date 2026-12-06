@@ -1,7 +1,8 @@
 #!/bin/sh
-# Installs ~/Applications/HerdrBridge.app and, when Herdr is set up, its
-# launcher mod. Run from a release folder or a source checkout. Re-running
-# updates both; replaced copies are moved to the backups folder.
+# Installs ~/Applications/Herdr Language Bridge.app and, when Herdr is set
+# up, its launcher mod. Run from a release folder or a source checkout.
+# Re-running updates both; replaced copies, and HerdrBridge.app from before
+# the rename, are moved to the backups folder.
 set -eu
 HERE=$(CDPATH= cd "$(dirname "$0")" && pwd)
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -22,25 +23,35 @@ VERSION=$("$BIN" --version | awk '{print $2}')
 
 DATA="${HERDR_BRIDGE_HOME:-$HOME/Library/Application Support/HerdrBridge}"
 BACKUP="$DATA/backups/$(date +%Y%m%d-%H%M%S)"
-APP="$HOME/Applications/HerdrBridge.app"
-MARKER="$APP/Contents/Resources/herdr-bridge.json"
-if [ -e "$APP" ] && [ ! -f "$MARKER" ]; then
-  echo "已存在无关的 HerdrBridge.app，未做任何修改。" >&2
+APP="$HOME/Applications/Herdr Language Bridge.app"
+# The bundle's name before the rename.
+OLD_APP="$HOME/Applications/HerdrBridge.app"
+# Only bundles carrying this file are ours to replace.
+MARKER="Contents/Resources/herdr-bridge.json"
+if [ -e "$APP" ] && [ ! -f "$APP/$MARKER" ]; then
+  echo "已存在无关的 Herdr Language Bridge.app，未做任何修改。" >&2
   exit 1
 fi
-if [ -e "$APP" ]; then
-  mkdir -p "$BACKUP"
-  mv "$APP" "$BACKUP/HerdrBridge.app"
-fi
+for bundle in "$APP" "$OLD_APP"; do
+  if [ -f "$bundle/$MARKER" ]; then
+    mkdir -p "$BACKUP"
+    mv "$bundle" "$BACKUP/"
+  fi
+done
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/HerdrBridge"
+ICON="$HERE/assets/brand/AppIcon.icns"
+if [ -f "$ICON" ]; then
+  cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
+fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Herdr Bridge</string>
-  <key>CFBundleDisplayName</key><string>中文桥</string>
+  <key>CFBundleName</key><string>Herdr Language Bridge</string>
+  <key>CFBundleDisplayName</key><string>Herdr Language Bridge</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>local.herdrbridge.desktop</string>
   <key>CFBundleExecutable</key><string>HerdrBridge</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -51,7 +62,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-printf '{"app":"HerdrBridge","version":"%s"}\n' "$VERSION" > "$MARKER"
+printf '{"app":"HerdrBridge","version":"%s"}\n' "$VERSION" > "$APP/$MARKER"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "已安装：$APP"
 

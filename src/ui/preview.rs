@@ -1,7 +1,7 @@
 //! `--preview`: demo spaces and conversations. No CLI calls, nothing saved.
 
 use gpui::{Context, Window};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::workspace::Workspace;
 use crate::core::catalog::{Catalog, herdr_spaces, terminal_catalog};
@@ -83,8 +83,20 @@ pub fn preferences() -> Preferences {
     prefs
 }
 
+/// The demo's model catalog, in Codex's `model/list` shape. Preview never
+/// starts Codex, so this is the only catalog its model menu gets.
+pub fn models() -> Vec<Value> {
+    let efforts = json!([{"reasoningEffort": "low"}, {"reasoningEffort": "medium"},
+                         {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]);
+    [("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-sol", "GPT-6.1 Sol"), ("gpt-6-luna", "GPT-6 Luna")]
+        .into_iter()
+        .map(|(slug, name)| json!({"model": slug, "displayName": name, "supportedReasoningEfforts": efforts}))
+        .collect()
+}
+
 pub fn populate(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     workspace.apply_catalog(catalog(), window, cx);
+    workspace.apply_models(models(), window, cx);
     let tabs: Vec<_> = workspace.spaces().iter().flat_map(|s| s.layout.order()).collect();
     let pane = |i: usize| tabs.get(i).and_then(|id| workspace.pane(*id)).cloned();
     if let Some(first) = pane(0) {

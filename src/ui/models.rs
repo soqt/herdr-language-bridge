@@ -39,6 +39,11 @@ impl ModelChoices {
         &self.choices
     }
 
+    /// Codex's catalog has been read and lists at least one model.
+    pub fn has_catalog(&self) -> bool {
+        !self.records.is_empty()
+    }
+
     fn slug_of(&self, text: &str) -> String {
         let text = strip(text);
         self.choices.iter().find(|c| c.label == text).map_or_else(|| text.to_string(), |c| c.slug.clone())
@@ -126,6 +131,23 @@ impl ModelChoices {
     }
 }
 
+/// The lines the model menu shows under the default while it has no catalog.
+pub fn catalog_note(loading: bool, error: Option<&str>) -> Vec<String> {
+    if loading {
+        return vec!["正在读取模型列表…".into()];
+    }
+    let Some(error) = error else {
+        return vec!["没有可选模型，可直接输入模型 ID".into()];
+    };
+    // One short line of the reason keeps the menu narrow.
+    let line = error.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
+    let mut reason: String = line.chars().take(28).collect();
+    if reason.len() < line.len() {
+        reason.push('…');
+    }
+    vec!["无法读取模型列表，点刷新重试".into(), reason]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +180,21 @@ mod tests {
         let message = choices.set_model("Small  [m2]").unwrap();
         assert!(message.contains("m2 不支持 max"));
         assert_eq!((choices.effort.as_str(), choices.effort_value().as_str()), (DEFAULT_EFFORT, ""));
+    }
+
+    #[test]
+    fn empty_menu_says_why() {
+        assert_eq!(catalog_note(true, Some("old")), ["正在读取模型列表…"]);
+        assert!(catalog_note(false, None)[0].contains("可直接输入模型 ID"));
+        assert_eq!(catalog_note(false, Some("超时")), ["无法读取模型列表，点刷新重试", "超时"]);
+        let long = format!("\n  无法启动 codex：{}\nsecond line", "x".repeat(80));
+        let reason = &catalog_note(false, Some(&long))[1];
+        assert!(reason.starts_with("无法启动 codex：xx") && reason.ends_with('…'));
+        assert_eq!(reason.chars().count(), 29);
+        let mut choices = ModelChoices::new("", "");
+        assert!(!choices.has_catalog());
+        choices.apply(&records());
+        assert!(choices.has_catalog());
     }
 
     #[test]

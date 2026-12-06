@@ -99,9 +99,9 @@ Copy-Item -LiteralPath (Join-Path $modPath 'mod.json') -Destination (Join-Path $
 # A Start menu entry, so the app also opens without Herdr.
 $programs = [Environment]::GetFolderPath('Programs')
 $shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut((Join-Path $programs 'Herdr ZH Bridge.lnk'))
+$shortcut = $shell.CreateShortcut((Join-Path $programs 'Herdr Language Bridge.lnk'))
 $shortcut.TargetPath = Join-Path $destination 'herdr-zh-bridge.exe'
 $shortcut.WorkingDirectory = $destination
-$shortcut.Description = 'Herdr ZH Bridge'
+$shortcut.Description = 'Herdr Language Bridge'
 $shortcut.Save()
-Write-Output "Installed at $destination. Open the Chinese bridge from Herdr or the Start menu."
+Write-Output "Installed at $destination. Open Herdr Language Bridge from Herdr or the Start menu."

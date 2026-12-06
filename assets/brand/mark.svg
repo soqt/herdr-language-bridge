@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20" viewBox="190 280 644 430">
+  <!-- The app icon without its tile, for the window's sidebar. -->
+  <defs>
+    <linearGradient id="span" x1="300" y1="0" x2="724" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb089"/>
+      <stop offset="1" stop-color="#9caafb"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#ffb089" d="M300 512 V524 M220 572 H380 M340 572 C328 624 288 668 220 685 M260 572 C272 624 312 668 380 685"/>
+    <path stroke="#9caafb" d="M644 685 L724 515 L804 685"/>
+    <path stroke="#9caafb" stroke-linecap="butt" d="M670.8 628 H777.2"/>
+    <path stroke="url(#span)" d="M300 455 A224.8 224.8 0 0 1 724 455"/>
+  </g>
+</svg>
