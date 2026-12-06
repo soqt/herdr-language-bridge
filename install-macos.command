@@ -2,7 +2,8 @@
 # Installs ~/Applications/Herdr Language Bridge.app and, when Herdr is set
 # up, its launcher mod. Run from a release folder or a source checkout.
 # Re-running updates both; replaced copies, and HerdrBridge.app from before
-# the rename, are moved to the backups folder.
+# the rename, are moved to the backups folder. The bundle matches the one in
+# the release disk image (scripts/package-macos.sh): keep the two in step.
 set -eu
 HERE=$(CDPATH= cd "$(dirname "$0")" && pwd)
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
